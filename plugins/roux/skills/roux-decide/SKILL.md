@@ -36,6 +36,9 @@ firstroux repository.
 6. **Propose, don't rule.** Set `status: proposed` and `verdict: <option id>`. Name the runner-up,
    what would flip the result, and anything unverified. Only the user rules: they set
    `status: ruled`, `ruled_by`, `ruled` (not earlier than `criteria_locked`) and `enforced_by`.
+   - Recommending something other than the top-ranked option is allowed, but only out loud: set
+     `verdict_reason` in the header, and `roux check` will demand it if you don't.
+   - When a later decision replaces this one, set `status: superseded` and `superseded_by: D-NNNN`.
 
 ## Header
 

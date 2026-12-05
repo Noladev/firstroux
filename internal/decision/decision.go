@@ -40,11 +40,11 @@ type Header struct {
 	Criteria       []Criterion `yaml:"criteria"`
 	Options        []Option    `yaml:"options"`
 	Verdict        string      `yaml:"verdict"`
+	VerdictReason  string      `yaml:"verdict_reason"`
 	RuledBy        string      `yaml:"ruled_by"`
 	Ruled          string      `yaml:"ruled"`
 	EnforcedBy     []string    `yaml:"enforced_by"`
-	Supersedes     string      `yaml:"supersedes"`
-	ReviewBy       string      `yaml:"review_by"`
+	SupersededBy   string      `yaml:"superseded_by"`
 }
 
 type Decision struct {
@@ -102,7 +102,7 @@ func Parse(path, text string) (*Decision, []doc.Problem) {
 	if h.Status != "" && !contains(statuses, h.Status) {
 		bad("status %q must be one of %s", h.Status, strings.Join(statuses, ", "))
 	}
-	for _, f := range []struct{ name, val string }{{"date", h.Date}, {"criteria_locked", h.CriteriaLocked}, {"ruled", h.Ruled}, {"review_by", h.ReviewBy}} {
+	for _, f := range []struct{ name, val string }{{"date", h.Date}, {"criteria_locked", h.CriteriaLocked}, {"ruled", h.Ruled}} {
 		if f.val != "" {
 			if _, err := time.Parse(dateLayout, f.val); err != nil {
 				bad("%s %q must be a date like 2026-12-05", f.name, f.val)
@@ -175,11 +175,27 @@ func Parse(path, text string) (*Decision, []doc.Problem) {
 		} else if !optIDs[h.Verdict] {
 			bad("verdict %q is not one of the options", h.Verdict)
 		} else {
-			for _, t := range dec.Totals() {
+			totals := dec.Totals()
+			for _, t := range totals {
 				if t.Option.ID == h.Verdict && t.Excluded {
 					bad("verdict %s is not eligible: it fails gate %s", h.Verdict, strings.Join(t.Failed, ", "))
 				}
 			}
+			// Overriding the ranking is allowed, but only out loud (REQ-DEC-011).
+			if len(totals) > 0 && !totals[0].Excluded && totals[0].Option.ID != h.Verdict &&
+				scoreOf(totals, h.Verdict) < totals[0].Score && strings.TrimSpace(h.VerdictReason) == "" {
+				bad("verdict %s isn't the top-ranked option (%s scores %.1f); give a verdict_reason for overriding the ranking",
+					h.Verdict, totals[0].Option.ID, totals[0].Score)
+			}
+		}
+	}
+
+	// Supersession (REQ-DEC-012).
+	if h.Status == "superseded" {
+		if h.SupersededBy == "" {
+			bad("a superseded decision must name superseded_by, the decision that replaced it")
+		} else if !decisionID.MatchString(h.SupersededBy) {
+			bad("superseded_by %q must be a decision id like D-0002", h.SupersededBy)
 		}
 	}
 
@@ -226,6 +242,15 @@ func (d *Decision) Totals() []Total {
 		return out[i].Score > out[j].Score
 	})
 	return out
+}
+
+func scoreOf(ts []Total, id string) float64 {
+	for _, t := range ts {
+		if t.Option.ID == id {
+			return t.Score
+		}
+	}
+	return 0
 }
 
 func hasGate(gs []Gate, id string) bool {

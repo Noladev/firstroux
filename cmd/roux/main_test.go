@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// These tests follow the scenarios in specs/roux-formats.md. Each names the requirements it
-// covers, so `roux check --trace .` can check the spec against its own tests.
+// These tests follow the scenarios in specs/roux-formats.md ("formats") and specs/roux-check.md
+// ("check"). Each names the requirements it covers, so `roux check --trace .` can check the spec against its own tests.
 //
 // Fixtures write made-up requirement IDs as "R#AREA-NNN" and the helpers expand "R#" to the
 // real prefix, so the trace of this file sees only the IDs the comments name.
@@ -104,8 +104,8 @@ func wantAll(t *testing.T, out string, subs ...string) {
 	}
 }
 
-// SCN-001. Covers REQ-FMT-001, REQ-FMT-002, REQ-FMT-003, REQ-FMT-004, REQ-FMT-005,
-// REQ-FMT-006, REQ-FMT-007, REQ-CHK-001.
+// formats SCN-001, check SCN-001. Covers REQ-FMT-001, REQ-FMT-002, REQ-FMT-003, REQ-FMT-004,
+// REQ-FMT-005, REQ-FMT-006, REQ-FMT-007, REQ-CHK-001, REQ-CHK-006.
 func TestWellFormedSpecPasses(t *testing.T) {
 	dir := project(t, map[string]string{"specs/widget.md": goodSpec, "decisions/0001.md": goodDecision})
 	code, out := roux(t, "check", "--root", dir)
@@ -124,7 +124,7 @@ func TestCRLFSpecPasses(t *testing.T) {
 	}
 }
 
-// SCN-002. Covers REQ-CHK-001, REQ-CHK-005, REQ-FMT-003, REQ-FMT-005.
+// check SCN-002. Covers REQ-CHK-002, REQ-CHK-006, REQ-FMT-003, REQ-FMT-005.
 func TestEveryProblemReportedAtOnce(t *testing.T) {
 	s := strings.Replace(goodSpec, "status: draft", "status: maybe", 1)
 	s = strings.Replace(s, "The widget shall turn.", "The widget turns.", 1)
@@ -133,10 +133,13 @@ func TestEveryProblemReportedAtOnce(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("exit 0, want non-zero:\n%s", out)
 	}
-	wantAll(t, out, `status "maybe"`, `R#WID-001 must say what the system shall do`, "2 problems")
+	wantAll(t, out, "\nspecs/widget.md:1: status \"maybe\"", "\nspecs/widget.md:22: R#WID-001 must say what the system shall do", "2 problems")
+	if code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
 }
 
-// Covers REQ-FMT-002, REQ-FMT-004, REQ-FMT-006, REQ-FMT-007.
+// formats SCN-002. Covers REQ-FMT-002, REQ-FMT-004, REQ-FMT-006, REQ-FMT-007.
 func TestShapeProblems(t *testing.T) {
 	s := strings.Replace(goodSpec, "id: SPEC-widget", "id: widget", 1)
 	s = strings.Replace(s, "When pushed, the widget", "Pushed, the widget", 1)
@@ -148,7 +151,7 @@ func TestShapeProblems(t *testing.T) {
 		"missing section ## Not in scope", "SCN-001 has no When line")
 }
 
-// SCN-003. Covers REQ-FMT-008.
+// formats SCN-003. Covers REQ-FMT-008.
 func TestOversizedSpecRefused(t *testing.T) {
 	var reqs, ids []string
 	for i := 1; i <= 26; i++ {
@@ -172,7 +175,7 @@ func TestOversizedSpecRefused(t *testing.T) {
 	}
 }
 
-// SCN-004. Covers REQ-CHK-002, REQ-CHK-003, REQ-CHK-004, REQ-FMT-009.
+// check SCN-003, formats SCN-004. Covers REQ-CHK-003, REQ-CHK-004, REQ-CHK-005, REQ-FMT-009.
 func TestCoverageAndReferences(t *testing.T) {
 	s := strings.Replace(goodSpec, "decisions: [D-0001]", "decisions: [D-0099]", 1)
 	s = strings.Replace(s, "Covers: R#WID-001, R#WID-002", "Covers: R#WID-001, R#X-999", 1)
@@ -184,7 +187,8 @@ func TestCoverageAndReferences(t *testing.T) {
 		"is already defined in specs/other.md")
 }
 
-// SCN-005. Covers REQ-DEC-004, REQ-DEC-005, REQ-DEC-006.
+// formats SCN-005, check SCN-005. Covers REQ-DEC-004, REQ-DEC-005, REQ-DEC-006, REQ-DEC-010,
+// REQ-CHK-007.
 func TestScoresRecomputedAndGatesWin(t *testing.T) {
 	dir := project(t, map[string]string{"decisions/0001.md": goodDecision})
 	code, out := roux(t, "check", "--root", dir)
@@ -202,7 +206,7 @@ func TestScoresRecomputedAndGatesWin(t *testing.T) {
 	wantAll(t, out, "weights sum to 90", "score for C2 must be 0-5, got 7", "option A doesn't say whether it passes gate G1")
 }
 
-// SCN-006. Covers REQ-DEC-001, REQ-DEC-002, REQ-DEC-003, REQ-DEC-007.
+// formats SCN-006, SCN-007. Covers REQ-DEC-001, REQ-DEC-002, REQ-DEC-003, REQ-DEC-007, REQ-DEC-009.
 func TestVerdictMustBeEligible(t *testing.T) {
 	d := strings.Replace(goodDecision, "verdict: A", "verdict: B", 1)
 	dir := project(t, map[string]string{"decisions/0001.md": d})
@@ -217,7 +221,7 @@ func TestVerdictMustBeEligible(t *testing.T) {
 	wantAll(t, out, `id "D-1" must be D-`, `status "done"`, `missing "criteria_locked"`, "decision id D-0001 is already used")
 }
 
-// SCN-007. Covers REQ-DEC-008.
+// formats SCN-008. Covers REQ-DEC-008.
 func TestRuledDecisionNeedsOwnerAndEnforcement(t *testing.T) {
 	d := strings.Replace(goodDecision, "status: proposed", "status: ruled\nruled: 2026-12-01", 1)
 	dir := project(t, map[string]string{"decisions/0001.md": d})
@@ -234,7 +238,7 @@ func TestRuledDecisionNeedsOwnerAndEnforcement(t *testing.T) {
 	}
 }
 
-// SCN-008. Covers REQ-TRC-001.
+// check SCN-006. Covers REQ-TRC-001, REQ-TRC-002, REQ-TRC-003.
 func TestTrace(t *testing.T) {
 	dir := project(t, map[string]string{
 		"specs/widget.md":   goodSpec,
@@ -251,9 +255,22 @@ func TestTrace(t *testing.T) {
 	if strings.Contains(out, ids("untested: R#WID-001")) {
 		t.Errorf("R#WID-001 is named by a test but reported untested:\n%s", out)
 	}
+
+	// An untested requirement alone fails the run (REQ-CHK-006); tests in testdata don't count.
+	dir = project(t, map[string]string{
+		"specs/widget.md":              goodSpec,
+		"decisions/0001.md":            goodDecision,
+		"src/a_test.go":                "// covers R#WID-001\n",
+		"src/testdata/fixture_test.go": "// covers R#WID-002\n",
+	})
+	code, out = roux(t, "check", "--root", dir, "--trace", filepath.Join(dir, "src"))
+	if code != 1 {
+		t.Fatalf("untested only: exit %d, want 1:\n%s", code, out)
+	}
+	wantAll(t, out, "0 problems, 1 untested", "untested: R#WID-002")
 }
 
-// SCN-009. Covers REQ-PKT-001.
+// check SCN-007. Covers REQ-PKT-001, REQ-PKT-002, REQ-PKT-003, REQ-PKT-004, REQ-PKT-005.
 func TestPacket(t *testing.T) {
 	dir := project(t, map[string]string{"specs/widget.md": goodSpec, "decisions/0001.md": goodDecision})
 	file := filepath.Join(dir, "packet.md")
@@ -265,9 +282,99 @@ func TestPacket(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantAll(t, string(text), "# Spec packet: SPEC-widget", "R#WID-002", "## Decision D-0001",
-		"Not ruled yet", "verdict: A", "roux check")
+		"Not ruled yet", "verdict: A", "roux check\nroux check --trace .")
 
-	if code, _ := roux(t, "packet", "SPEC-missing", "--root", dir); code == 0 {
-		t.Error("packet for a missing spec exited 0")
+	// By path, to standard output.
+	code, out := roux(t, "packet", "specs/widget.md", "--root", dir)
+	if code != 0 {
+		t.Fatalf("by path: exit %d:\n%s", code, out)
+	}
+	wantAll(t, out, "# Spec packet: SPEC-widget", "## Decision D-0001", "Not ruled yet")
+
+	if code, out := roux(t, "packet", "SPEC-missing", "--root", dir, "-o", filepath.Join(dir, "missing.md")); code == 0 {
+		t.Errorf("packet for a missing spec exited 0:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "missing.md")); err == nil {
+		t.Error("packet for a missing spec still wrote a file")
+	}
+}
+
+// formats SCN-009. Covers REQ-DEC-011.
+func TestRankingOverrideNeedsReason(t *testing.T) {
+	d := strings.Replace(goodDecision, "verdict: A", "verdict: C", 1)
+	d = strings.Replace(d, "verdict: C", "  - { id: C, name: Gamma, gates: { G1: pass }, scores: { C1: 2, C2: 4 } }\nverdict: C", 1)
+	dir := project(t, map[string]string{"decisions/0001.md": d})
+	_, out := roux(t, "check", "--root", dir)
+	// C: 60*2/5 + 40*4/5 = 24 + 32 = 56, below A's 68.
+	wantAll(t, out, "verdict C isn't the top-ranked option (A scores 68.0)")
+
+	d = strings.Replace(d, "verdict: C", "verdict: C\nverdict_reason: Gamma is already in use elsewhere.", 1)
+	dir = project(t, map[string]string{"decisions/0001.md": d})
+	if code, out := roux(t, "check", "--root", dir); code != 0 {
+		t.Fatalf("with a reason: exit %d:\n%s", code, out)
+	}
+}
+
+// formats SCN-010. Covers REQ-DEC-012.
+func TestSupersededNeedsSuccessor(t *testing.T) {
+	d := strings.Replace(goodDecision, "status: proposed", "status: superseded", 1)
+	dir := project(t, map[string]string{"decisions/0001.md": d})
+	_, out := roux(t, "check", "--root", dir)
+	wantAll(t, out, "must name superseded_by")
+
+	d = strings.Replace(d, "status: superseded", "status: superseded\nsuperseded_by: D-0002", 1)
+	dir = project(t, map[string]string{"decisions/0001.md": d})
+	if code, out := roux(t, "check", "--root", dir); code != 0 {
+		t.Fatalf("with superseded_by: exit %d:\n%s", code, out)
+	}
+}
+
+// formats SCN-004. Covers REQ-FMT-011.
+func TestDuplicateScenarioID(t *testing.T) {
+	s := goodSpec + "\n### SCN-001: Again\n\nCovers: R#WID-001\n\nGiven a widget\nWhen it turns\nThen it turns\n"
+	dir := project(t, map[string]string{"specs/widget.md": s, "decisions/0001.md": goodDecision})
+	_, out := roux(t, "check", "--root", dir)
+	wantAll(t, out, "SCN-001 is defined twice")
+}
+
+// check SCN-001. Covers REQ-CHK-001, REQ-CHK-009: README.md and _-prefixed templates aren't
+// checked, and the project is --root or, without it, the current directory.
+func TestSkipsReadmeAndTemplates(t *testing.T) {
+	dir := project(t, map[string]string{
+		"specs/widget.md": goodSpec, "decisions/0001.md": goodDecision,
+		"specs/README.md": "# Specs\n", "specs/_template.md": "not a spec\n", "decisions/_template.md": "nope\n",
+	})
+	code, out := roux(t, "check", "--root", dir)
+	if code != 0 {
+		t.Fatalf("exit %d, want 0:\n%s", code, out)
+	}
+	wantAll(t, out, "1 specs, 2 requirements, 1 decisions: 0 problems")
+
+	t.Chdir(dir)
+	code, out = roux(t, "check")
+	if code != 0 {
+		t.Fatalf("without --root: exit %d, want 0:\n%s", code, out)
+	}
+	wantAll(t, out, "1 specs, 2 requirements, 1 decisions: 0 problems")
+}
+
+// formats SCN-004. Covers REQ-FMT-010: two specs can't share an id.
+func TestDuplicateSpecID(t *testing.T) {
+	other := strings.ReplaceAll(goodSpec, "R#WID-", "R#OTH-")
+	dir := project(t, map[string]string{"specs/a.md": goodSpec, "specs/b.md": other, "decisions/0001.md": goodDecision})
+	_, out := roux(t, "check", "--root", dir)
+	wantAll(t, out, "specs/b.md:1: spec id SPEC-widget is already used by specs/a.md")
+}
+
+// check SCN-004. Covers REQ-CHK-008.
+func TestRejectedDecisionReference(t *testing.T) {
+	for _, st := range []string{"rejected", "superseded"} {
+		d := strings.Replace(goodDecision, "status: proposed", "status: "+st, 1)
+		dir := project(t, map[string]string{"specs/widget.md": goodSpec, "decisions/0001.md": d})
+		code, out := roux(t, "check", "--root", dir)
+		if code != 1 {
+			t.Errorf("%s: exit %d, want 1", st, code)
+		}
+		wantAll(t, out, "rests on decision D-0001, which is "+st)
 	}
 }

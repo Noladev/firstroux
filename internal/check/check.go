@@ -89,12 +89,14 @@ func (p *Project) crossCheck() {
 		}
 	}
 	decIDs := map[string]string{}
+	decStatus := map[string]string{}
 	for _, d := range p.Decisions {
 		if id := d.Header.ID; id != "" {
 			if prev, dup := decIDs[id]; dup {
 				p.bad(d.Path, 1, "decision id %s is already used by %s", id, prev)
 			} else {
 				decIDs[id] = d.Path
+				decStatus[id] = d.Header.Status
 			}
 		}
 	}
@@ -102,6 +104,8 @@ func (p *Project) crossCheck() {
 		for _, ref := range s.Header.Decisions {
 			if _, ok := decIDs[ref]; !ok {
 				p.bad(s.Path, 1, "references decision %s, which doesn't exist under decisions/", ref)
+			} else if st := decStatus[ref]; st == "rejected" || st == "superseded" {
+				p.bad(s.Path, 1, "rests on decision %s, which is %s; point it at the decision that replaced it", ref, st)
 			}
 		}
 	}
