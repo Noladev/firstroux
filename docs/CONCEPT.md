@@ -9,7 +9,7 @@
 
 Two goals at once:
 
-1. **Immediate utility.** A Claude Code-driven tool for making tech-stack decisions against
+1. **Immediate utility.** An agent-driven tool (Claude Code, Antigravity, others later) for making tech-stack decisions against
    explicit criteria and turning designs into *executable* specs: specs whose claims a script can
    check, not prose that drifts. Usable on our own projects from week one.
 2. **A small, real project to prove out a right-sized software factory on.** It is new, small,
@@ -94,7 +94,7 @@ regenerated from the spec, as Tessl does). Formal methods (Quint/TLA+) only for 
 
 ## 4. Interaction model
 
-- Driven from Claude Code inside the engine's repo, pointed at a target project
+- Driven from your coding agent (Claude Code or Antigravity today), pointed at a target project
   (`--target ../my-project`).
 - `COMMANDS.md` phrases, e.g.:
   - "Decide <question> for <project>. Propose criteria and options first."
@@ -222,8 +222,8 @@ shareable lint configs:
 | 3. Project overlay | `conventions.yaml` with `extends: <preset>`, plus that project's decisions and specs | inside each project's own repo, with that project's visibility |
 
 Decisions and specs live **with the code they describe**, because that is where the checks run and
-where Gumbo's agents work. The engine is installed into a project (eventually as a Claude Code
-plugin), and the engine's own `specs/` is the first project it manages.
+where Gumbo's agents work. The engine is installed into a project (eventually as a plugin for each
+supported agent), and the engine's own `specs/` is the first project it manages.
 
 ## 9. Gumbo naming (working)
 

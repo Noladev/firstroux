@@ -3,7 +3,8 @@
 *First, you make a roux.*
 
 Every Louisiana dish starts with one, and every build should start with the spec. **firstroux** is
-a spec engine you drive from [Claude Code](https://claude.com/claude-code). It helps you make
+a spec engine you drive from your coding agent: [Claude Code](https://claude.com/claude-code) and
+[Antigravity](https://antigravity.google) today, others to come. It helps you make
 tech-stack decisions against explicit criteria and turns designs into **executable specs**: specs
 whose claims a script can check, instead of prose that drifts.
 
