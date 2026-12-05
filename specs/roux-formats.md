@@ -15,7 +15,7 @@ Give specs and decision records one small, checkable shape, so an agent can impl
 and a script can tell when a spec or a decision has gone wrong. The format stays plain Markdown
 with a short YAML header, readable without any tool. Where the files live, how references between
 them resolve, and what `roux check` prints are in `SPEC-roux-check`. Size limits bound what a
-person must review, using published inspection rates. A spec can set its own limits here;
+person must review, using published inspection rates; this approach is provisional (see SIZING). A spec can set its own limits here;
 project-wide limits are in `SPEC-roux-check`, and the sources are in [docs/SIZING.md](../docs/SIZING.md).
 
 ## Not in scope

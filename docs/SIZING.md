@@ -1,5 +1,9 @@
 # How big a spec may be
 
+> **Provisional (2026-12-05).** This is our current best guess, not a settled rule. We haven't yet
+> checked it against real specs or real agent runs, and the approach may change: the measure, the
+> default, or whether Roux should limit size at all. Gumbo's cost-per-spec data is meant to settle it.
+
 Roux limits spec size to fight review fatigue. Counting requirements is a weak way to do it, for
 the same reason lines of code are a weak measure of productivity: "show a toast" and "sync across
 devices" each count as one requirement. So Roux limits what a person has to review, using
