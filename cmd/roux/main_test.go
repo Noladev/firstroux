@@ -270,6 +270,26 @@ func TestVerdictMustBeEligible(t *testing.T) {
 	wantAll(t, out, `id "D-1" must be D-`, `status "done"`, `missing "criteria_locked"`, "decision id D-0001 is already used")
 }
 
+// formats SCN-011. Covers REQ-DEC-001, REQ-DEC-003, REQ-DEC-013.
+func TestFramingDecisionHasNoOptions(t *testing.T) {
+	head, _, _ := strings.Cut(goodDecision, "options:")
+	framing := strings.Replace(head, "status: proposed", "status: framing", 1)
+	framing = strings.Replace(framing, "criteria_locked: 2026-12-05\n", "", 1) + "---\n\n# Which widget\n"
+	dir := project(t, map[string]string{"decisions/0001.md": framing})
+	if code, out := roux(t, "check", "--root", dir); code != 0 {
+		t.Fatalf("framing decision: exit %d:\n%s", code, out)
+	}
+
+	scored := strings.Replace(goodDecision, "status: proposed", "status: framing", 1)
+	scored = strings.Replace(scored, "verdict: A\n", "", 1)
+	dir = project(t, map[string]string{"decisions/0001.md": scored})
+	code, out := roux(t, "check", "--root", dir)
+	if code == 0 {
+		t.Fatal("exit 0, want non-zero")
+	}
+	wantAll(t, out, "a decision being framed has no options yet")
+}
+
 // formats SCN-008. Covers REQ-DEC-008.
 func TestRuledDecisionNeedsOwnerAndEnforcement(t *testing.T) {
 	d := strings.Replace(goodDecision, "status: proposed", "status: ruled\nruled: 2026-12-01", 1)

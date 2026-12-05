@@ -46,19 +46,20 @@ project-wide limits are in `SPEC-roux-check`, and the sources are in [docs/SIZIN
 - **REQ-FMT-008**: The spec's Requirements section shall hold at most `review_words` words (runs of non-space characters), 540 unless a limit sets another number.
 - **REQ-FMT-012**: Where the `requirements` limit is a positive number, the spec shall hold at most that many requirements.
 - **REQ-FMT-013**: Where a limit is 0, that limit shall not be checked.
-- **REQ-FMT-009**: The requirement IDs shall be unique across the project, not only within one spec.
+- **REQ-FMT-009**: The requirement IDs shall be unique across the project.
 - **REQ-FMT-011**: The scenario IDs shall be unique within their spec.
 
 ### Decision records
 
-- **REQ-DEC-001**: The decision file shall start with a YAML header holding `id`, `title`, `status`, `date`, `criteria_locked`, `gates` (a list of `id` and `text`) and `criteria` (a list of `id`, `text` and `weight`).
+- **REQ-DEC-001**: The decision file shall start with a YAML header holding `id`, `title`, `status`, `date`, `gates` (a list of `id` and `text`), `criteria` (a list of `id`, `text` and `weight`) and, unless the status is `framing`, `criteria_locked`.
 - **REQ-DEC-002**: The decision `id` shall be `D-` followed by four digits.
 - **REQ-DEC-009**: The decision `id` shall be unique across the project.
-- **REQ-DEC-003**: The decision `status` shall be one of `scoring`, `proposed`, `ruled`, `superseded` or `rejected`.
+- **REQ-DEC-003**: The decision `status` shall be one of `framing`, `scoring`, `proposed`, `ruled`, `superseded` or `rejected`.
 - **REQ-DEC-004**: The criteria weights shall be positive integers that sum to 100.
 - **REQ-DEC-005**: Where a decision has options, each option shall be an entry in the header's `options` list holding `id`, `name`, a `gates` map marking every gate `pass` or `fail`, and a `scores` map scoring every criterion from 0 to 5.
-- **REQ-DEC-006**: The option's total shall be computed, not stored, as the sum over criteria of weight times score divided by 5, a number from 0 to 100.
+- **REQ-DEC-006**: The option's total shall be computed, not stored, as the sum over criteria of weight times score divided by 5.
 - **REQ-DEC-010**: The option that fails any gate shall be excluded from the ranking, whatever its total.
+- **REQ-DEC-013**: While a decision's status is `framing`, its header shall hold no `options`.
 - **REQ-DEC-007**: If a decision's status is `proposed` or `ruled`, then its header shall name a `verdict` that is the `id` of an option that is not excluded.
 - **REQ-DEC-008**: If a decision's status is `ruled`, then its header shall hold `ruled_by`, a `ruled` date not earlier than `criteria_locked`, and an `enforced_by` list with at least one entry.
 - **REQ-DEC-011**: If the verdict's total is lower than the top-ranked option's, then the header shall hold a non-empty `verdict_reason`.
@@ -149,3 +150,12 @@ Covers: REQ-DEC-012
 Given a decision with status `superseded` and no `superseded_by`
 When roux check runs
 Then it reports that `superseded_by` is needed
+
+### SCN-011: Criteria come before options
+
+Covers: REQ-DEC-001, REQ-DEC-003, REQ-DEC-013
+
+Given a decision with status `framing`, gates and weighted criteria, and no `criteria_locked` or options
+When roux check runs
+Then it reports no problems
+And with an option in its header it reports that a decision being framed has no options yet

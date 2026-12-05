@@ -63,7 +63,7 @@ type Total struct {
 
 var (
 	decisionID = regexp.MustCompile(`^D-\d{4}$`)
-	statuses   = []string{"scoring", "proposed", "ruled", "superseded", "rejected"}
+	statuses   = []string{"framing", "scoring", "proposed", "ruled", "superseded", "rejected"}
 )
 
 const dateLayout = "2006-01-02"
@@ -85,10 +85,18 @@ func Parse(path, text string) (*Decision, []doc.Problem) {
 	}
 	h := dec.Header
 
-	for _, f := range []struct{ name, val string }{{"id", h.ID}, {"title", h.Title}, {"status", h.Status}, {"date", h.Date}, {"criteria_locked", h.CriteriaLocked}} {
+	for _, f := range []struct{ name, val string }{{"id", h.ID}, {"title", h.Title}, {"status", h.Status}, {"date", h.Date}} {
 		if f.val == "" {
 			bad("header is missing %q", f.name)
 		}
+	}
+	// While framing, criteria aren't locked and nothing is scored yet (REQ-DEC-001, REQ-DEC-013).
+	if h.Status == "framing" {
+		if len(h.Options) > 0 {
+			bad("a decision being framed has no options yet: the owner locks the criteria first, then options are scored")
+		}
+	} else if h.CriteriaLocked == "" {
+		bad("header is missing \"criteria_locked\"")
 	}
 	if len(h.Gates) == 0 {
 		bad("header is missing \"gates\" (use at least one must-have)")
