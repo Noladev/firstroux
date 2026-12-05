@@ -7,7 +7,7 @@ a spec engine you drive from [Claude Code](https://claude.com/claude-code). It h
 tech-stack decisions against explicit criteria and turns designs into **executable specs**: specs
 whose claims a script can check, instead of prose that drifts.
 
-It's the first ingredient of **Gumbo**, a right-sized software factory for small teams that runs on
+It's the first ingredient of **[Gumbo](https://github.com/Noladev/gumbo)**, a right-sized software factory for small teams that runs on
 the coding-agent subscriptions you already pay for, not per-token APIs.
 
 > **Status: concept.** Nothing is built yet. Start with [docs/CONCEPT.md](docs/CONCEPT.md).
