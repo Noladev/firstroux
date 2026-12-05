@@ -1,0 +1,11 @@
+{
+  "name": "roux",
+  "version": "0.1.0",
+  "description": "Executable design specs and stack decisions, driven from your coding agent. Skills for writing specs and scoring decisions that `roux check` can verify.",
+  "author": { "name": "Noladev" },
+  "homepage": "https://github.com/Noladev/firstroux",
+  "repository": "https://github.com/Noladev/firstroux",
+  "license": "Apache-2.0",
+  "keywords": ["specs", "decisions", "ears", "adr", "sdlc"],
+  "guards": []
+}

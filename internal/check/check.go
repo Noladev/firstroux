@@ -1,0 +1,208 @@
+// Package check runs every Roux check over a project: each spec and decision on its own,
+// then the checks that span files (unique IDs, references, test tracing).
+package check
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/Noladev/firstroux/internal/decision"
+	"github.com/Noladev/firstroux/internal/doc"
+	"github.com/Noladev/firstroux/internal/spec"
+)
+
+// Project is everything roux check found under a root.
+type Project struct {
+	Root      string
+	Specs     []*spec.Spec
+	Decisions []*decision.Decision
+	Problems  []doc.Problem
+	Untested  []spec.Requirement // filled only when tracing
+	Traced    bool
+}
+
+// Load reads and checks every spec under root/specs and every decision under root/decisions.
+// Files whose names start with "_" (templates) and README.md are skipped.
+func Load(root string) (*Project, error) {
+	p := &Project{Root: root}
+	specFiles, err := markdownFiles(filepath.Join(root, "specs"))
+	if err != nil {
+		return nil, err
+	}
+	decFiles, err := markdownFiles(filepath.Join(root, "decisions"))
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range specFiles {
+		text, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		s, probs := spec.Parse(rel(root, f), string(text))
+		p.Problems = append(p.Problems, probs...)
+		if s != nil {
+			p.Specs = append(p.Specs, s)
+		}
+	}
+	for _, f := range decFiles {
+		text, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		d, probs := decision.Parse(rel(root, f), string(text))
+		p.Problems = append(p.Problems, probs...)
+		if d != nil {
+			p.Decisions = append(p.Decisions, d)
+		}
+	}
+	p.crossCheck()
+	return p, nil
+}
+
+func (p *Project) bad(file string, line int, format string, args ...any) {
+	p.Problems = append(p.Problems, doc.Problem{File: file, Line: line, Msg: fmt.Sprintf(format, args...)})
+}
+
+// crossCheck enforces what no single file can: unique IDs and resolvable references.
+func (p *Project) crossCheck() {
+	specIDs := map[string]string{}
+	reqIDs := map[string]string{}
+	for _, s := range p.Specs {
+		if id := s.Header.ID; id != "" {
+			if prev, dup := specIDs[id]; dup {
+				p.bad(s.Path, 1, "spec id %s is already used by %s", id, prev)
+			} else {
+				specIDs[id] = s.Path
+			}
+		}
+		for _, r := range s.Requirements {
+			if prev, dup := reqIDs[r.ID]; dup && prev != s.Path {
+				p.bad(s.Path, r.Line, "%s is already defined in %s; requirement IDs must be unique across the project", r.ID, prev)
+			} else {
+				reqIDs[r.ID] = s.Path
+			}
+		}
+	}
+	decIDs := map[string]string{}
+	for _, d := range p.Decisions {
+		if id := d.Header.ID; id != "" {
+			if prev, dup := decIDs[id]; dup {
+				p.bad(d.Path, 1, "decision id %s is already used by %s", id, prev)
+			} else {
+				decIDs[id] = d.Path
+			}
+		}
+	}
+	for _, s := range p.Specs {
+		for _, ref := range s.Header.Decisions {
+			if _, ok := decIDs[ref]; !ok {
+				p.bad(s.Path, 1, "references decision %s, which doesn't exist under decisions/", ref)
+			}
+		}
+	}
+}
+
+// Requirement IDs as they appear in test files.
+var reqInTest = regexp.MustCompile(`REQ-[A-Z][A-Z0-9]*-\d{3}`)
+
+// Trace scans test files under dir for requirement IDs (REQ-TRC-001). It records every
+// requirement no test names, and reports every ID a test names that no spec defines.
+func (p *Project) Trace(dir string) error {
+	p.Traced = true
+	named := map[string]bool{}
+	where := map[string]doc.Problem{}
+	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() {
+			switch e.Name() {
+			case ".git", "node_modules", "vendor", "testdata":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !isTestFile(e.Name()) {
+			return nil
+		}
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(text), "\n") {
+			for _, id := range reqInTest.FindAllString(line, -1) {
+				named[id] = true
+				if _, seen := where[id]; !seen {
+					where[id] = doc.Problem{File: rel(p.Root, path), Line: i + 1}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	defined := map[string]bool{}
+	for _, s := range p.Specs {
+		for _, r := range s.Requirements {
+			defined[r.ID] = true
+			if !named[r.ID] {
+				p.Untested = append(p.Untested, r)
+			}
+		}
+	}
+	var unknown []string
+	for id := range named {
+		if !defined[id] {
+			unknown = append(unknown, id)
+		}
+	}
+	sort.Strings(unknown)
+	for _, id := range unknown {
+		w := where[id]
+		p.bad(w.File, w.Line, "test names %s, which no spec defines", id)
+	}
+	return nil
+}
+
+func isTestFile(name string) bool {
+	return strings.Contains(name, "_test.") || strings.Contains(name, ".test.") ||
+		strings.Contains(name, ".spec.") || strings.HasPrefix(name, "test_")
+}
+
+// OK reports whether the project passed: no problems and, when tracing, nothing untested.
+func (p *Project) OK() bool {
+	return len(p.Problems) == 0 && len(p.Untested) == 0
+}
+
+func markdownFiles(dir string) ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) && path == dir {
+				return filepath.SkipDir
+			}
+			return err
+		}
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".md") || strings.HasPrefix(name, "_") || strings.EqualFold(name, "README.md") {
+			return nil
+		}
+		out = append(out, path)
+		return nil
+	})
+	sort.Strings(out)
+	return out, err
+}
+
+func rel(root, path string) string {
+	if r, err := filepath.Rel(root, path); err == nil {
+		return filepath.ToSlash(r)
+	}
+	return filepath.ToSlash(path)
+}
