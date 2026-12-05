@@ -13,7 +13,9 @@ decisions: []
 
 `roux check` tells a person or an agent, in one run and without calling any model, everything
 wrong with a project's specs and decisions (the formats are in `SPEC-roux-formats`), and shows how
-each decision's options rank, since a ranking is what a reviewer checks first. `--trace` finds the
+each decision's options rank, since a ranking is what a reviewer checks first. A project's own
+`roux.yaml` sets the size limits its specs are checked against (the limits themselves are
+defined in `SPEC-roux-formats`). `--trace` finds the
 gaps between specs and tests: requirements no test names yet, and tests naming requirements that
 don't exist (usually a typo or a deleted requirement). `roux packet` hands one spec, with everything it rests on, to
 whoever builds it, so the builder doesn't have to hunt through the repository.
@@ -42,6 +44,8 @@ whoever builds it, so the builder doesn't have to hunt through the repository.
 - **REQ-CHK-004**: If a scenario's `Covers:` line names a requirement ID its spec doesn't define, then roux check shall report it.
 - **REQ-CHK-005**: If a requirement is named by no scenario's `Covers:` line, then roux check shall report it.
 - **REQ-CHK-007**: When a decision has options, roux check shall print each option's total out of 100, highest first, and mark excluded options and the verdict.
+- **REQ-CHK-010**: Where the project root holds `roux.yaml`, roux check shall apply its `limits` to every spec, except a limit the spec's own header sets.
+- **REQ-CHK-011**: If `roux.yaml` or a spec header sets an unknown limit or a negative one, then roux check shall report it.
 - **REQ-CHK-006**: When roux check finds any problem, or any untested requirement when run with `--trace`, it shall exit with status 1, and otherwise with status 0.
 
 ### Tracing
@@ -116,3 +120,12 @@ Given a spec that references one decision with status `proposed`
 When roux packet runs on that spec's id with `-o`, and again on its path without `-o`
 Then the file and standard output both hold the spec, the decision marked as not ruled, and the roux check commands
 And roux packet on a spec that doesn't exist exits non-zero
+
+### SCN-008: Projects set their own limits
+
+Covers: REQ-CHK-010, REQ-CHK-011
+
+Given a project whose `roux.yaml` sets `limits: {review_words: 20}`, a spec whose Requirements section holds 25 words, and a second such spec whose header sets `limits: {review_words: 30}`
+When roux check runs
+Then it reports the first spec as over its limit of 20, and not the second
+And with `limits: {pages: 3}` or `limits: {review_words: -1}` in `roux.yaml` it reports the unknown or negative limit

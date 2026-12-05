@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,27 +150,77 @@ func TestShapeProblems(t *testing.T) {
 		"missing section ## Not in scope", "SCN-001 has no When line")
 }
 
-// formats SCN-003. Covers REQ-FMT-008.
-func TestOversizedSpecRefused(t *testing.T) {
-	var reqs, ids []string
-	for i := 1; i <= 26; i++ {
-		id := fmt.Sprintf("R#WID-%03d", i)
-		reqs = append(reqs, fmt.Sprintf("- **%s**: The widget shall do thing %d.", id, i))
-		ids = append(ids, id)
+// wordySpec is goodSpec with its Requirements section padded to exactly n words.
+func wordySpec(t *testing.T, n int) string {
+	t.Helper()
+	const req1 = "- **R#WID-001**: The widget shall turn."
+	have := len(strings.Fields(req1)) + len(strings.Fields("- **R#WID-002**: When pushed, the widget shall stop."))
+	if n < have {
+		t.Fatalf("wordySpec: n %d < %d", n, have)
 	}
-	s := strings.Replace(goodSpec, "- **R#WID-001**: The widget shall turn.\n- **R#WID-002**: When pushed, the widget shall stop.", strings.Join(reqs, "\n"), 1)
-	s = strings.Replace(s, "Covers: R#WID-001, R#WID-002", "Covers: "+strings.Join(ids, ", "), 1)
+	pad := strings.TrimSpace(strings.Repeat("very ", n-have))
+	return strings.Replace(goodSpec, req1, strings.TrimSuffix(req1, "turn.")+pad+" turn.", 1)
+}
+
+// withLimits adds a limits line to a spec's header.
+func withLimits(s, limits string) string {
+	return strings.Replace(s, "date: 2026-12-05\n", "date: 2026-12-05\nlimits: "+limits+"\n", 1)
+}
+
+// formats SCN-003. Covers REQ-FMT-008, REQ-FMT-012, REQ-FMT-013.
+func TestOversizedSpecRefused(t *testing.T) {
+	s := wordySpec(t, 541)
 	dir := project(t, map[string]string{"specs/widget.md": s, "decisions/0001.md": goodDecision})
 	code, out := roux(t, "check", "--root", dir)
 	if code == 0 {
 		t.Fatalf("exit 0, want non-zero")
 	}
-	wantAll(t, out, "spec has 26 requirements; the cap is 25")
+	wantAll(t, out, "Requirements section has 541 words; the limit is 540")
 
-	raised := strings.Replace(s, "date: 2026-12-05\n", "date: 2026-12-05\nmax_requirements: 30\n", 1)
-	dir = project(t, map[string]string{"specs/widget.md": raised, "decisions/0001.md": goodDecision})
-	if code, out := roux(t, "check", "--root", dir); code != 0 {
-		t.Fatalf("raised cap: exit %d:\n%s", code, out)
+	for _, l := range []string{"{review_words: 600}", "{review_words: 0}"} {
+		dir = project(t, map[string]string{"specs/widget.md": withLimits(s, l), "decisions/0001.md": goodDecision})
+		if code, out := roux(t, "check", "--root", dir); code != 0 {
+			t.Fatalf("limits %s: exit %d:\n%s", l, code, out)
+		}
+	}
+
+	dir = project(t, map[string]string{"specs/widget.md": withLimits(goodSpec, "{requirements: 1}"), "decisions/0001.md": goodDecision})
+	code, out = roux(t, "check", "--root", dir)
+	if code == 0 {
+		t.Fatalf("requirements limit: exit 0, want non-zero")
+	}
+	wantAll(t, out, "spec has 2 requirements; the limit is 1")
+}
+
+// check SCN-008. Covers REQ-CHK-010, REQ-CHK-011.
+func TestProjectLimits(t *testing.T) {
+	first := wordySpec(t, 25)
+	second := withLimits(strings.NewReplacer("SPEC-widget", "SPEC-gadget", "R#WID-", "R#GAD-").Replace(first), "{review_words: 30}")
+	files := map[string]string{
+		"roux.yaml":         "limits: {review_words: 20}\n",
+		"specs/widget.md":   first,
+		"specs/gadget.md":   second,
+		"decisions/0001.md": goodDecision,
+	}
+	code, out := roux(t, "check", "--root", project(t, files))
+	if code == 0 {
+		t.Fatalf("exit 0, want non-zero")
+	}
+	wantAll(t, out, "specs/widget.md:", "has 25 words; the limit is 20")
+	if strings.Contains(out, "specs/gadget.md:") {
+		t.Fatalf("gadget sets its own limit and should pass:\n%s", out)
+	}
+
+	for cfg, want := range map[string]string{
+		"limits: {pages: 3}\n":         "field pages not found",
+		"limits: {review_words: -1}\n": "limits.review_words must be 0 (off) or more",
+	} {
+		files["roux.yaml"] = cfg
+		code, out := roux(t, "check", "--root", project(t, files))
+		if code == 0 {
+			t.Fatalf("%q: exit 0, want non-zero", cfg)
+		}
+		wantAll(t, out, "roux.yaml: ", want)
 	}
 }
 

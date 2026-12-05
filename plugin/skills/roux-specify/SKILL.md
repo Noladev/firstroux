@@ -60,8 +60,12 @@ Then <observable outcome>
   validate input". A test must be able to fail it.
 - **IDs are forever.** Never renumber. Retire a requirement by deleting it and leaving its number
   unused. IDs are unique across the whole project, not only the file.
-- **Size cap:** 25 requirements by default. Past that, split the spec by area. Raising
-  `max_requirements` is a deliberate act the user should agree to.
+- **Size limit:** by default the Requirements section holds at most 540 words, about an hour of
+  careful review. The project's `roux.yaml` may set other `limits` (`review_words`,
+  `requirements`; 0 turns one off), and a spec's header may override them. Past the limit, split
+  the spec into thin end-to-end slices: by workflow path, interface, data, or rule, and pull open
+  questions out into a decision or a spike. Raising a limit is a deliberate act the user should
+  agree to.
 - **Every requirement is covered by at least one scenario**, and every scenario's Then is
   something a test can check.
 - Status stays `draft` until the user rules it. Don't set `ruled` yourself.

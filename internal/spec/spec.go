@@ -9,17 +9,36 @@ import (
 	"github.com/Noladev/firstroux/internal/doc"
 )
 
-// DefaultMaxRequirements is the size cap when a spec doesn't set its own (REQ-FMT-008).
-const DefaultMaxRequirements = 25
+// DefaultReviewWords is the review limit when neither the project nor the spec sets one
+// (REQ-FMT-008): about one hour of careful reading. See docs/SIZING.md for the sources.
+const DefaultReviewWords = 540
+
+// Limits are size limits. A nil field is not set at this level; 0 turns a limit off.
+type Limits struct {
+	ReviewWords  *int `yaml:"review_words"`
+	Requirements *int `yaml:"requirements"`
+}
+
+// Negative names every limit set below zero (REQ-CHK-011).
+func (l Limits) Negative() []string {
+	var out []string
+	if l.ReviewWords != nil && *l.ReviewWords < 0 {
+		out = append(out, "review_words")
+	}
+	if l.Requirements != nil && *l.Requirements < 0 {
+		out = append(out, "requirements")
+	}
+	return out
+}
 
 type Header struct {
-	ID              string   `yaml:"id"`
-	Title           string   `yaml:"title"`
-	Status          string   `yaml:"status"`
-	Owner           string   `yaml:"owner"`
-	Date            string   `yaml:"date"`
-	Decisions       []string `yaml:"decisions"`
-	MaxRequirements int      `yaml:"max_requirements"`
+	ID        string   `yaml:"id"`
+	Title     string   `yaml:"title"`
+	Status    string   `yaml:"status"`
+	Owner     string   `yaml:"owner"`
+	Date      string   `yaml:"date"`
+	Decisions []string `yaml:"decisions"`
+	Limits    Limits   `yaml:"limits"`
 }
 
 type Requirement struct {
@@ -41,6 +60,8 @@ type Spec struct {
 	Requirements []Requirement
 	Scenarios    []Scenario
 	Raw          string
+	ReviewWords  int // words in the Requirements section, its heading excluded
+	reqLine      int // line of the Requirements heading
 }
 
 var (
@@ -121,6 +142,7 @@ func Parse(path, text string) (*Spec, []doc.Problem) {
 		}
 		switch section {
 		case "Requirements":
+			s.ReviewWords += len(strings.Fields(ln.Text))
 			if m := reqItem.FindStringSubmatch(ln.Text); m != nil {
 				id, sentence := m[1], strings.TrimSpace(m[2])
 				if prev, dup := seenReq[id]; dup {
@@ -183,13 +205,9 @@ func Parse(path, text string) (*Spec, []doc.Problem) {
 		last = ln
 	}
 
-	// Size cap (REQ-FMT-008).
-	max := h.MaxRequirements
-	if max <= 0 {
-		max = DefaultMaxRequirements
-	}
-	if len(s.Requirements) > max {
-		bad(0, "spec has %d requirements; the cap is %d. Split it, or raise max_requirements deliberately", len(s.Requirements), max)
+	s.reqLine = sectionLine["Requirements"]
+	for _, name := range h.Limits.Negative() {
+		bad(1, "limits.%s must be 0 (off) or more", name)
 	}
 
 	// Coverage within the spec (REQ-CHK-003, REQ-CHK-004).
@@ -208,6 +226,34 @@ func Parse(path, text string) (*Spec, []doc.Problem) {
 		}
 	}
 	return s, probs
+}
+
+// CheckSize applies the size limits (REQ-FMT-008, REQ-FMT-012, REQ-FMT-013). A limit the
+// spec's header sets wins over the project's (REQ-CHK-010); unset limits take the defaults.
+func (s *Spec) CheckSize(project Limits) []doc.Problem {
+	pick := func(spec, proj *int, def int) int {
+		switch {
+		case spec != nil:
+			return *spec
+		case proj != nil:
+			return *proj
+		}
+		return def
+	}
+	var probs []doc.Problem
+	words := pick(s.Header.Limits.ReviewWords, project.ReviewWords, DefaultReviewWords)
+	if words > 0 && s.ReviewWords > words {
+		probs = append(probs, doc.Problem{File: s.Path, Line: s.reqLine, Msg: fmt.Sprintf(
+			"Requirements section has %d words; the limit is %d. Split the spec, or set limits.review_words deliberately",
+			s.ReviewWords, words)})
+	}
+	reqs := pick(s.Header.Limits.Requirements, project.Requirements, 0)
+	if reqs > 0 && len(s.Requirements) > reqs {
+		probs = append(probs, doc.Problem{File: s.Path, Line: s.reqLine, Msg: fmt.Sprintf(
+			"spec has %d requirements; the limit is %d. Split the spec, or set limits.requirements deliberately",
+			len(s.Requirements), reqs)})
+	}
+	return probs
 }
 
 func contains(list []string, v string) bool {

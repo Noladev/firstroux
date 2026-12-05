@@ -3,13 +3,17 @@
 package check
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/Noladev/firstroux/internal/decision"
 	"github.com/Noladev/firstroux/internal/doc"
@@ -30,6 +34,10 @@ type Project struct {
 // Files whose names start with "_" (templates) and README.md are skipped.
 func Load(root string) (*Project, error) {
 	p := &Project{Root: root}
+	limits, err := p.loadConfig()
+	if err != nil {
+		return nil, err
+	}
 	specFiles, err := markdownFiles(filepath.Join(root, "specs"))
 	if err != nil {
 		return nil, err
@@ -46,6 +54,7 @@ func Load(root string) (*Project, error) {
 		s, probs := spec.Parse(rel(root, f), string(text))
 		p.Problems = append(p.Problems, probs...)
 		if s != nil {
+			p.Problems = append(p.Problems, s.CheckSize(limits)...)
 			p.Specs = append(p.Specs, s)
 		}
 	}
@@ -62,6 +71,40 @@ func Load(root string) (*Project, error) {
 	}
 	p.crossCheck()
 	return p, nil
+}
+
+// ConfigFile is the optional project configuration at the root (REQ-CHK-010).
+const ConfigFile = "roux.yaml"
+
+type config struct {
+	Limits spec.Limits `yaml:"limits"`
+}
+
+// loadConfig reads roux.yaml if present. Problems in it are reported like any file's
+// (REQ-CHK-011); a broken config falls back to the default limits.
+func (p *Project) loadConfig() (spec.Limits, error) {
+	text, err := os.ReadFile(filepath.Join(p.Root, ConfigFile))
+	if os.IsNotExist(err) {
+		return spec.Limits{}, nil
+	}
+	if err != nil {
+		return spec.Limits{}, err
+	}
+	var c config
+	dec := yaml.NewDecoder(bytes.NewReader(text))
+	dec.KnownFields(true)
+	if err := dec.Decode(&c); err != nil && err != io.EOF {
+		msg := strings.TrimPrefix(err.Error(), "yaml: unmarshal errors:")
+		p.bad(ConfigFile, 0, "%s", strings.Join(strings.Fields(msg), " "))
+		return spec.Limits{}, nil
+	}
+	if bad := c.Limits.Negative(); len(bad) > 0 {
+		for _, name := range bad {
+			p.bad(ConfigFile, 0, "limits.%s must be 0 (off) or more", name)
+		}
+		return spec.Limits{}, nil
+	}
+	return c.Limits, nil
 }
 
 func (p *Project) bad(file string, line int, format string, args ...any) {

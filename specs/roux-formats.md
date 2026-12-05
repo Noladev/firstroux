@@ -14,7 +14,9 @@ decisions: []
 Give specs and decision records one small, checkable shape, so an agent can implement from a spec
 and a script can tell when a spec or a decision has gone wrong. The format stays plain Markdown
 with a short YAML header, readable without any tool. Where the files live, how references between
-them resolve, and what `roux check` prints are in `SPEC-roux-check`.
+them resolve, and what `roux check` prints are in `SPEC-roux-check`. Size limits bound what a
+person must review, using published inspection rates. A spec can set its own limits here;
+project-wide limits are in `SPEC-roux-check`, and the sources are in [docs/SIZING.md](../docs/SIZING.md).
 
 ## Not in scope
 
@@ -26,12 +28,14 @@ them resolve, and what `roux check` prints are in `SPEC-roux-check`.
   suggests sections, and the header carries everything a script checks.
 - Storing option totals in the file. They are always computed, never written, so they can't drift.
 - Extra header fields for `rejected` decisions; the body says why.
+- Estimating what a spec costs to build. For an agent that cost is wall time and subscription
+  usage, which Gumbo measures from its run records; Roux limits only what a person reviews.
 
 ## Requirements
 
 ### Spec files
 
-- **REQ-FMT-001**: The spec file shall start with a YAML header holding `id`, `title`, `status`, `owner` and `date`, and may hold `decisions` (a list of decision IDs) and `max_requirements` (a positive integer).
+- **REQ-FMT-001**: The spec file shall start with a YAML header holding `id`, `title`, `status`, `owner` and `date`, and may hold `decisions` (a list of decision IDs) and `limits` (this spec's size limits).
 - **REQ-FMT-002**: The spec `id` shall be `SPEC-` followed by lowercase words joined by hyphens.
 - **REQ-FMT-010**: The spec `id` shall be unique across the project.
 - **REQ-FMT-003**: The spec `status` shall be one of `draft`, `ruled`, `building`, `done` or `retired`.
@@ -39,7 +43,9 @@ them resolve, and what `roux check` prints are in `SPEC-roux-check`.
 - **REQ-FMT-005**: The requirement shall be a list item in the Requirements section that starts with a bold ID of the form `REQ-<AREA>-<NNN>` followed by one sentence that contains "shall".
 - **REQ-FMT-006**: The requirement sentence shall start with one of the EARS openings: `The`, `When`, `While`, `If`, or `Where`.
 - **REQ-FMT-007**: The scenario shall be a level-3 heading `SCN-<NNN>: <title>` in the Scenarios section, followed by a `Covers:` line listing requirement IDs and by lines starting `Given`, `When` and `Then`.
-- **REQ-FMT-008**: The spec shall hold at most `max_requirements` requirements, 25 when the header doesn't set it.
+- **REQ-FMT-008**: The spec's Requirements section shall hold at most `review_words` words (runs of non-space characters), 540 unless a limit sets another number.
+- **REQ-FMT-012**: Where the `requirements` limit is a positive number, the spec shall hold at most that many requirements.
+- **REQ-FMT-013**: Where a limit is 0, that limit shall not be checked.
 - **REQ-FMT-009**: The requirement IDs shall be unique across the project, not only within one spec.
 - **REQ-FMT-011**: The scenario IDs shall be unique within their spec.
 
@@ -78,12 +84,13 @@ Then it reports each of those problems
 
 ### SCN-003: Oversized specs are refused
 
-Covers: REQ-FMT-008
+Covers: REQ-FMT-008, REQ-FMT-012, REQ-FMT-013
 
-Given a spec with 26 requirements and no `max_requirements` in its header
+Given a spec whose Requirements section holds 541 words and that sets no limits
 When roux check runs
-Then it reports that the spec has 26 requirements and the cap is 25
-And with `max_requirements: 30` in the header it reports no problem
+Then it reports that the Requirements section has 541 words and the limit is 540
+And with `limits: {review_words: 600}` or `limits: {review_words: 0}` in the header it reports no problem
+And with `limits: {requirements: 1}` and two requirements it reports that the spec has 2 requirements and the limit is 1
 
 ### SCN-004: IDs are unique
 
