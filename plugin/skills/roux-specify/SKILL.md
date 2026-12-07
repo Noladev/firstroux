@@ -72,7 +72,9 @@ Then <observable outcome>
 
 ## Finish
 
-1. Run `roux check`. Fix every problem it reports; it reports all of them at once.
+1. Run `roux check`. Fix every problem it reports; it reports all of them at once. (With the Roux
+   plugin's hook and a `roux.yaml` in the project, it also runs after every edit you make to
+   `specs/` or `decisions/`, and its problems come back to you with the edit's result.)
 2. If tests exist, run `roux check --trace <test dir>` and report which requirements no test names
    yet. Tests name the IDs they cover in a comment, for example `// covers REQ-AREA-001`.
 3. Show the user the requirement list and the out-of-scope list, and ask them to rule it.

@@ -1,0 +1,16 @@
+{
+  "roux-check-after-edit": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "gumbo hook check-after-edit --host antigravity --paths specs,decisions --only-if roux.yaml -- roux check",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
