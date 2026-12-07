@@ -1,0 +1,2 @@
+# The command that lists a spec's tasks as JSON, for gumbo dispatch.
+go run ./cmd/roux tasks
