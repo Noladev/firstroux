@@ -2,6 +2,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ const usage = `roux: executable design specs and stack decisions.
 Usage:
   roux check [--root DIR] [--trace DIR]   check every spec and decision; exit 1 on any problem
   roux packet SPEC [--root DIR] [-o FILE] bundle a spec, its decisions and check commands
+  roux tasks SPEC [--root DIR]            print a spec's tasks as JSON, each with a prompt to build it
   roux version
 `
 
@@ -35,6 +37,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdCheck(args[1:], stdout, stderr)
 	case "packet":
 		return cmdPacket(args[1:], stdout, stderr)
+	case "tasks":
+		return cmdTasks(args[1:], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, "roux", version)
 		return 0
@@ -95,6 +99,9 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 	summary := fmt.Sprintf("%d specs, %d requirements, %d decisions: %d problems", len(p.Specs), reqs, len(p.Decisions), len(p.Problems))
 	if p.Traced {
 		summary += fmt.Sprintf(", %d untested", len(p.Untested))
+		if p.HasTasks {
+			summary += fmt.Sprintf(", %d waiting on tasks", p.Waiting) // REQ-TSK-008
+		}
 	}
 	fmt.Fprintln(stdout, summary)
 	if !p.OK() {
@@ -147,5 +154,51 @@ func cmdPacket(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "wrote %s\n", *out)
+	return 0
+}
+
+// cmdTasks prints a spec's tasks as JSON (REQ-TSK-009 to REQ-TSK-011). A spec with problems
+// in its own file fails, so a dispatcher never builds from a broken task list.
+func cmdTasks(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("tasks", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	root := fs.String("root", ".", "project root holding specs/ and decisions/")
+	var ref string
+	if len(args) > 0 && len(args[0]) > 0 && args[0][0] != '-' {
+		ref, args = args[0], args[1:]
+	}
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if ref == "" && fs.NArg() > 0 {
+		ref = fs.Arg(0)
+	}
+	if ref == "" {
+		fmt.Fprintln(stderr, "roux tasks: name a spec by id or path")
+		return 2
+	}
+	p, err := check.Load(*root)
+	if err != nil {
+		fmt.Fprintln(stderr, "roux tasks:", err)
+		return 2
+	}
+	s, err := packet.Find(p, ref)
+	if err != nil {
+		fmt.Fprintln(stderr, "roux tasks:", err)
+		return 1
+	}
+	broken := false
+	for _, pr := range p.Problems {
+		if pr.File == s.Path {
+			fmt.Fprintln(stderr, pr)
+			broken = true
+		}
+	}
+	if broken {
+		fmt.Fprintf(stderr, "roux tasks: %s has problems; fix them first\n", s.Path)
+		return 1
+	}
+	b, _ := json.MarshalIndent(packet.Tasks(s), "", "  ")
+	fmt.Fprintln(stdout, string(b))
 	return 0
 }

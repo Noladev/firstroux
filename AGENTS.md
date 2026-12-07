@@ -1,7 +1,7 @@
 # firstroux: agent instructions
 
 firstroux is Roux, Gumbo's spec engine: stack decisions and executable design specs, driven from a
-coding agent. Status: early; `roux check` and `roux packet` work. Start with [docs/CONCEPT.md](docs/CONCEPT.md)
+coding agent. Status: early; `roux check`, `roux packet` and `roux tasks` work. Start with [docs/CONCEPT.md](docs/CONCEPT.md)
 and the format spec, [specs/roux-formats.md](specs/roux-formats.md). Gumbo's shared rules
 for engines and platforms are in the [Gumbo repo](https://github.com/Noladev/gumbo/blob/main/docs/ENGINES.md).
 

@@ -11,7 +11,7 @@ whose claims a script can check, instead of prose that drifts.
 It's the first ingredient of **[Gumbo](https://github.com/Noladev/gumbo)**, a right-sized software factory for small teams that runs on
 the coding-agent subscriptions you already pay for, not per-token APIs.
 
-> **Status: early.** `roux check` and `roux packet` work, and two skills (`roux-specify`,
+> **Status: early.** `roux check`, `roux packet` and `roux tasks` work, and two skills (`roux-specify`,
 > `roux-decide`) and a `roux check` hook ship as one plugin for both hosts. Conventions and contract conformance are next.
 > The thinking is in [docs/CONCEPT.md](docs/CONCEPT.md); the format is itself a Roux spec,
 > [specs/roux-formats.md](specs/roux-formats.md). We're building this in public, factory runs and all.
@@ -23,6 +23,7 @@ go install github.com/Noladev/firstroux/cmd/roux@latest
 roux check                 # every spec in specs/ and decision in decisions/; exits 1 on any problem
 roux check --trace .       # also: which requirements no test names yet
 roux packet SPEC-my-feature -o packet.md   # spec + its decisions + check commands, for whoever builds it
+roux tasks SPEC-my-feature                 # the spec's tasks as JSON, one prompt per slice, for a dispatcher
 ```
 
 For a decision, `roux check` recomputes every option's weighted total from the header, so scores

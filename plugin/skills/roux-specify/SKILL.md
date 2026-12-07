@@ -68,6 +68,12 @@ Then <observable outcome>
   agree to.
 - **Every requirement is covered by at least one scenario**, and every scenario's Then is
   something a test can check.
+- **Tasks, when one agent run is too little.** If the spec is more than one run's work, end it
+  with a `## Tasks` section after the scenarios: one line per thin end-to-end slice, in build
+  order, each naming the requirements it delivers, every requirement in exactly one task:
+  `- [ ] **TASK-1**: Parse the file and report bad lines. Covers: REQ-AREA-001, REQ-AREA-002`.
+  Requirements of a task not yet done (`[ ]`) don't need tests yet, so a spec with tasks can land
+  before its code. `roux tasks SPEC` prints the list as JSON for a dispatcher such as Gumbo.
 - Status stays `draft` until the user rules it. Don't set `ruled` yourself.
 
 ## Finish

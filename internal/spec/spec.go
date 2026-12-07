@@ -54,11 +54,22 @@ type Scenario struct {
 	Line   int
 }
 
+// Task is one slice of a spec, built in list order (SPEC-roux-tasks).
+type Task struct {
+	ID     string
+	Text   string
+	Done   bool
+	Covers []string
+	Line   int
+}
+
 type Spec struct {
 	Path         string
 	Header       Header
 	Requirements []Requirement
 	Scenarios    []Scenario
+	Tasks        []Task
+	HasTasks     bool // the spec has a Tasks section, even an empty one
 	Raw          string
 	ReviewWords  int // words in the Requirements section, its heading excluded
 	reqLine      int // line of the Requirements heading
@@ -76,6 +87,8 @@ var (
 	ReqIDs      = regexp.MustCompile(`REQ-[A-Z][A-Z0-9]*-\d{3}`)
 	shall       = regexp.MustCompile(`\bshall\b`)
 	earsOpening = regexp.MustCompile(`^(The|When|While|If|Where)\b`)
+	taskItem    = regexp.MustCompile(`^\s*[-*]\s+\[([ xX])\]\s+\*\*(TASK-\d+)\*\*:?\s*(.*)$`)
+	listItem    = regexp.MustCompile(`^\s*[-*]\s+\S`)
 )
 
 // Parse reads a spec and returns it with every problem found in the file itself.
@@ -130,6 +143,7 @@ func Parse(path, text string) (*Spec, []doc.Problem) {
 	}
 	seenReq := map[string]int{}
 	seenScn := map[string]int{}
+	seenTask := map[string]int{}
 	for _, ln := range d.Lines() {
 		if m := heading2.FindStringSubmatch(ln.Text); m != nil && !strings.HasPrefix(ln.Text, "###") {
 			closeScenario()
@@ -187,6 +201,27 @@ func Parse(path, text string) (*Spec, []doc.Problem) {
 					curGWT[k] = true
 				}
 			}
+		case "Tasks":
+			s.HasTasks = true
+			m := taskItem.FindStringSubmatch(ln.Text)
+			if m == nil {
+				if listItem.MatchString(ln.Text) {
+					bad(ln.N, "a task must look like - [ ] **TASK-1**: what it delivers. Covers: REQ-AREA-001")
+				}
+				continue
+			}
+			task := Task{ID: m[2], Done: m[1] != " ", Line: ln.N}
+			text, covers, ok := strings.Cut(m[3], "Covers:")
+			task.Text = strings.TrimSpace(text)
+			task.Covers = ReqIDs.FindAllString(covers, -1)
+			if !ok || len(task.Covers) == 0 {
+				bad(ln.N, "%s has no Covers: list of requirement IDs", task.ID)
+			}
+			if prev, dup := seenTask[task.ID]; dup {
+				bad(ln.N, "%s is defined twice (first on line %d)", task.ID, prev)
+			}
+			seenTask[task.ID] = ln.N
+			s.Tasks = append(s.Tasks, task)
 		}
 	}
 	closeScenario()
@@ -203,6 +238,14 @@ func Parse(path, text string) (*Spec, []doc.Problem) {
 			bad(ln, "section ## %s is out of order (want %s)", name, strings.Join(sections, ", "))
 		}
 		last = ln
+	}
+
+	// Tasks come after the scenarios (REQ-TSK-001).
+	if tl, ok := sectionLine["Tasks"]; ok {
+		s.HasTasks = true
+		if sl, ok := sectionLine["Scenarios"]; ok && tl < sl {
+			bad(tl, "section ## Tasks must come after ## Scenarios")
+		}
 	}
 
 	s.reqLine = sectionLine["Requirements"]
@@ -225,7 +268,56 @@ func Parse(path, text string) (*Spec, []doc.Problem) {
 			bad(r.Line, "%s is covered by no scenario", r.ID)
 		}
 	}
+
+	// Each requirement belongs to exactly one task (REQ-TSK-004 to REQ-TSK-006).
+	if s.HasTasks {
+		owner := map[string]string{}
+		for _, t := range s.Tasks {
+			for _, id := range t.Covers {
+				if _, ok := seenReq[id]; !ok {
+					bad(t.Line, "%s covers %s, which this spec doesn't define", t.ID, id)
+					continue
+				}
+				if prev, dup := owner[id]; dup && prev != t.ID {
+					bad(t.Line, "%s covers %s, which %s already covers; each requirement belongs to one task", t.ID, id, prev)
+					continue
+				}
+				owner[id] = t.ID
+			}
+			if h.Status == "done" && !t.Done {
+				bad(t.Line, "%s isn't done, but the spec's status is done", t.ID)
+			}
+		}
+		for _, r := range s.Requirements {
+			if _, ok := owner[r.ID]; !ok {
+				bad(r.Line, "%s is in no task; with a Tasks section, every requirement belongs to one", r.ID)
+			}
+		}
+	}
 	return s, probs
+}
+
+// Waiting returns the requirements whose task isn't done yet (REQ-TSK-007).
+func (s *Spec) Waiting() map[string]bool {
+	out := map[string]bool{}
+	for _, t := range s.Tasks {
+		if !t.Done {
+			for _, id := range t.Covers {
+				out[id] = true
+			}
+		}
+	}
+	return out
+}
+
+// Requirement returns the requirement with this ID, if the spec defines it.
+func (s *Spec) Requirement(id string) (Requirement, bool) {
+	for _, r := range s.Requirements {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	return Requirement{}, false
 }
 
 // CheckSize applies the size limits (REQ-FMT-008, REQ-FMT-012, REQ-FMT-013). A limit the

@@ -27,6 +27,8 @@ type Project struct {
 	Decisions []*decision.Decision
 	Problems  []doc.Problem
 	Untested  []spec.Requirement // filled only when tracing
+	Waiting   int                // requirements whose task isn't done, so not due a test yet
+	HasTasks  bool               // some spec has a Tasks section
 	Traced    bool
 }
 
@@ -196,9 +198,14 @@ func (p *Project) Trace(dir string) error {
 	}
 	defined := map[string]bool{}
 	for _, s := range p.Specs {
+		waiting := s.Waiting() // REQ-TSK-007
+		p.HasTasks = p.HasTasks || s.HasTasks
 		for _, r := range s.Requirements {
 			defined[r.ID] = true
-			if !named[r.ID] {
+			switch {
+			case waiting[r.ID]:
+				p.Waiting++
+			case !named[r.ID]:
 				p.Untested = append(p.Untested, r)
 			}
 		}
