@@ -331,6 +331,7 @@ func TestTrace(t *testing.T) {
 		"decisions/0001.md":            goodDecision,
 		"src/a_test.go":                "// covers R#WID-001\n",
 		"src/testdata/fixture_test.go": "// covers R#WID-002\n",
+		"src/.gumbo/wt/b_test.go":      "// covers R#WID-002 and R#GONE-001\n",
 	})
 	code, out = roux(t, "check", "--root", dir, "--trace", filepath.Join(dir, "src"))
 	if code != 1 {

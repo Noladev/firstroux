@@ -50,7 +50,7 @@ whoever builds it, so the builder doesn't have to hunt through the repository.
 
 ### Tracing
 
-- **REQ-TRC-003**: When run with `--trace <dir>`, roux check shall treat as tests the files under that directory whose names contain `_test.`, `.test.` or `.spec.` or start with `test_`, skipping `.git`, `node_modules`, `vendor` and `testdata` directories.
+- **REQ-TRC-003**: When run with `--trace <dir>`, roux check shall treat as tests the files under that directory whose names contain `_test.`, `.test.` or `.spec.` or start with `test_`, skipping directories whose names start with `.` and `node_modules`, `vendor` and `testdata` directories.
 - **REQ-TRC-001**: When run with `--trace <dir>`, roux check shall list as untested every requirement whose ID appears in no test file.
 - **REQ-TRC-002**: When run with `--trace <dir>`, roux check shall report every requirement ID that appears in a test file but is defined by no spec.
 

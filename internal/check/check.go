@@ -170,8 +170,12 @@ func (p *Project) Trace(dir string) error {
 			return err
 		}
 		if e.IsDir() {
+			// Hidden folders (.git, and .gumbo holding dispatch worktrees) aren't the project's tests.
+			if path != dir && strings.HasPrefix(e.Name(), ".") {
+				return filepath.SkipDir
+			}
 			switch e.Name() {
-			case ".git", "node_modules", "vendor", "testdata":
+			case "node_modules", "vendor", "testdata":
 				return filepath.SkipDir
 			}
 			return nil
