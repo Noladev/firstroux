@@ -13,6 +13,7 @@ go run ./cmd/roux check --trace .     # Roux checks its own spec; every requirem
 go run github.com/Noladev/gumbo/cmd/gumbo@<commit in ci.yml> pack --src plugin --out plugins/roux
 ```
 
+- `.gumbo/checks` lists the checks `gumbo dispatch` runs (and locks) when an agent builds a spec here.
 - `plugin/` is the one source for the plugin; `plugins/roux/` is generated. Edit the source, then
   pack. CI fails if the generated folder is stale.
 - Tests name the requirements they cover in a comment (`// covers REQ-FMT-001`). Fixtures write
