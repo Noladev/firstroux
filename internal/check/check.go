@@ -163,7 +163,50 @@ var reqInTest = regexp.MustCompile(`REQ-[A-Z][A-Z0-9]*-\d{3}`)
 // requirement no test names, and reports every ID a test names that no spec defines.
 func (p *Project) Trace(dir string) error {
 	p.Traced = true
-	named := map[string]bool{}
+	named, where, err := p.scanTests(dir)
+	if err != nil {
+		return err
+	}
+	defined := map[string]bool{}
+	for _, s := range p.Specs {
+		waiting := s.Waiting() // REQ-TSK-007
+		p.HasTasks = p.HasTasks || s.HasTasks
+		for _, r := range s.Requirements {
+			defined[r.ID] = true
+			switch {
+			case waiting[r.ID]:
+				p.Waiting++
+			case len(named[r.ID]) == 0:
+				p.Untested = append(p.Untested, r)
+			}
+		}
+	}
+	var unknown []string
+	for id := range named {
+		if !defined[id] {
+			unknown = append(unknown, id)
+		}
+	}
+	sort.Strings(unknown)
+	for _, id := range unknown {
+		w := where[id]
+		p.bad(w.File, w.Line, "test names %s, which no spec defines", id)
+	}
+	return nil
+}
+
+// TestFiles maps each requirement ID named in a test file under dir to the files naming it,
+// as paths relative to the project root, sorted (REQ-TRM-002). It reads the same files
+// Trace does (REQ-TRM-003).
+func (p *Project) TestFiles(dir string) (map[string][]string, error) {
+	named, _, err := p.scanTests(dir)
+	return named, err
+}
+
+// scanTests reads the test files under dir (REQ-TRC-003). It returns, for each requirement
+// ID they name, the files naming it in sorted order, and where the ID first appears.
+func (p *Project) scanTests(dir string) (map[string][]string, map[string]doc.Problem, error) {
+	named := map[string][]string{}
 	where := map[string]doc.Problem{}
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -187,45 +230,26 @@ func (p *Project) Trace(dir string) error {
 		if err != nil {
 			return err
 		}
+		file := rel(p.Root, path)
 		for i, line := range strings.Split(string(text), "\n") {
 			for _, id := range reqInTest.FindAllString(line, -1) {
-				named[id] = true
 				if _, seen := where[id]; !seen {
-					where[id] = doc.Problem{File: rel(p.Root, path), Line: i + 1}
+					where[id] = doc.Problem{File: file, Line: i + 1}
+				}
+				if got := named[id]; len(got) == 0 || got[len(got)-1] != file {
+					named[id] = append(named[id], file)
 				}
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	defined := map[string]bool{}
-	for _, s := range p.Specs {
-		waiting := s.Waiting() // REQ-TSK-007
-		p.HasTasks = p.HasTasks || s.HasTasks
-		for _, r := range s.Requirements {
-			defined[r.ID] = true
-			switch {
-			case waiting[r.ID]:
-				p.Waiting++
-			case !named[r.ID]:
-				p.Untested = append(p.Untested, r)
-			}
-		}
+	for _, files := range named {
+		sort.Strings(files)
 	}
-	var unknown []string
-	for id := range named {
-		if !defined[id] {
-			unknown = append(unknown, id)
-		}
-	}
-	sort.Strings(unknown)
-	for _, id := range unknown {
-		w := where[id]
-		p.bad(w.File, w.Line, "test names %s, which no spec defines", id)
-	}
-	return nil
+	return named, where, nil
 }
 
 func isTestFile(name string) bool {

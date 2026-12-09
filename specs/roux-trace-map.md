@@ -60,7 +60,7 @@ Then it says the spec wasn't found and exits 2
 
 ## Tasks
 
-- [ ] **TASK-1**: Add `roux trace`, reusing the trace's test-file scan. Covers: REQ-TRM-001, REQ-TRM-002, REQ-TRM-003, REQ-TRM-004, REQ-TRM-005
+- [x] **TASK-1**: Add `roux trace`, reusing the trace's test-file scan. Covers: REQ-TRM-001, REQ-TRM-002, REQ-TRM-003, REQ-TRM-004, REQ-TRM-005
 
 ## Ruling
 
