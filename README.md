@@ -22,6 +22,7 @@ the coding-agent subscriptions you already pay for, not per-token APIs.
 go install github.com/Noladev/firstroux/cmd/roux@latest
 roux check                 # every spec in specs/ and decision in decisions/; exits 1 on any problem
 roux check --trace .       # also: which requirements no test names yet
+roux trace SPEC-my-feature                 # which test files cover each of the spec's requirements
 roux packet SPEC-my-feature -o packet.md   # spec + its decisions + check commands, for whoever builds it
 roux tasks SPEC-my-feature                 # the spec's tasks as JSON, one prompt per slice, for a dispatcher
 ```

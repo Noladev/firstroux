@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/Noladev/firstroux/internal/check"
 	"github.com/Noladev/firstroux/internal/packet"
@@ -20,6 +21,7 @@ Usage:
   roux check [--root DIR] [--trace DIR]   check every spec and decision; exit 1 on any problem
   roux packet SPEC [--root DIR] [-o FILE] bundle a spec, its decisions and check commands
   roux tasks SPEC [--root DIR]            print a spec's tasks as JSON, each with a prompt to build it
+  roux trace SPEC [--root DIR] [--tests DIR]  print which test files cover each requirement of a spec
   roux version
 `
 
@@ -39,6 +41,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdPacket(args[1:], stdout, stderr)
 	case "tasks":
 		return cmdTasks(args[1:], stdout, stderr)
+	case "trace":
+		return cmdTrace(args[1:], stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, "roux", version)
 		return 0
@@ -200,5 +204,67 @@ func cmdTasks(args []string, stdout, stderr io.Writer) int {
 	}
 	b, _ := json.MarshalIndent(packet.Tasks(s), "", "  ")
 	fmt.Fprintln(stdout, string(b))
+	return 0
+}
+
+// cmdTrace prints, for one spec, the test files that name each requirement (REQ-TRM-001 to
+// REQ-TRM-005). It only reports: gaps don't fail it, `roux check --trace` is the gate.
+func cmdTrace(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("trace", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	root := fs.String("root", ".", "project root holding specs/ and decisions/")
+	tests := fs.String("tests", "", "directory of tests to read (default: the project root)")
+	var ref string
+	if len(args) > 0 && len(args[0]) > 0 && args[0][0] != '-' {
+		ref, args = args[0], args[1:]
+	}
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if ref == "" && fs.NArg() > 0 {
+		ref = fs.Arg(0)
+	}
+	if ref == "" {
+		fmt.Fprintln(stderr, "roux trace: name a spec by id or path")
+		return 2
+	}
+	p, err := check.Load(*root)
+	if err != nil {
+		fmt.Fprintln(stderr, "roux trace:", err)
+		return 2
+	}
+	s, err := packet.Find(p, ref)
+	if err != nil {
+		fmt.Fprintln(stderr, "roux trace:", err)
+		return 2
+	}
+	dir := *tests
+	if dir == "" {
+		dir = *root
+	}
+	files, err := p.TestFiles(dir)
+	if err != nil {
+		fmt.Fprintln(stderr, "roux trace:", err)
+		return 2
+	}
+	open := map[string]string{} // requirement -> its task, when that task isn't done
+	for _, t := range s.Tasks {
+		if !t.Done {
+			for _, id := range t.Covers {
+				open[id] = t.ID
+			}
+		}
+	}
+	fmt.Fprintln(stdout, "| Requirement | Tests |")
+	fmt.Fprintln(stdout, "|---|---|")
+	for _, r := range s.Requirements {
+		cell := "untested"
+		if fl := files[r.ID]; len(fl) > 0 {
+			cell = strings.Join(fl, ", ")
+		} else if task, ok := open[r.ID]; ok {
+			cell = "waiting on " + task
+		}
+		fmt.Fprintf(stdout, "| %s | %s |\n", r.ID, cell)
+	}
 	return 0
 }
